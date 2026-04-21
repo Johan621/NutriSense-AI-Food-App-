@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 import database
 from auth import get_current_user
@@ -105,11 +105,11 @@ async def get_history(
     return summaries
 
 
-@router.delete("/{meal_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{meal_id}")
 async def delete_meal(
     meal_id: str,
     current_user: dict = Depends(get_current_user),
-) -> None:
+) -> Response:
     """Delete a meal. Verifies ownership before deleting."""
     uid: str = current_user["sub"]
     meal = await database.get_meal_by_id(meal_id)
@@ -124,3 +124,4 @@ async def delete_meal(
 
     await database.delete_meal(meal_id)
     logger.info("meal_deleted", uid=uid, meal_id=meal_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

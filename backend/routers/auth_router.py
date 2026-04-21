@@ -91,3 +91,31 @@ async def refresh_token(body: RefreshRequest) -> AuthResponse:
         display_name=display_name,
         photo_url=photo_url,
     )
+@router.post("/dev-login", response_model=AuthResponse, status_code=status.HTTP_200_OK)
+async def dev_login() -> AuthResponse:
+    """
+    Emergency development bypass. Generates a REAL JWT for a test account
+    so the app can function fully without Google Auth.
+    """
+    uid = "dev_user_123"
+    email = "dev@example.com"
+    display_name = "Dev Tester"
+    
+    await database.upsert_user(
+        uid,
+        {
+            "uid": uid,
+            "email": email,
+            "display_name": display_name,
+            "photo_url": None,
+        },
+    )
+    
+    token = create_jwt(uid, email, display_name)
+    return AuthResponse(
+        token=token,
+        user_id=uid,
+        email=email,
+        display_name=display_name,
+        photo_url=None,
+    )

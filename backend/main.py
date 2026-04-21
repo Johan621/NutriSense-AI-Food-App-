@@ -7,6 +7,7 @@ from __future__ import annotations
 import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from cache import close_redis
 from config import settings
@@ -40,7 +41,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
-    allow_credentials=True,
+    allow_credentials=False if "*" in settings.allowed_origins else True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -72,3 +73,6 @@ async def on_shutdown() -> None:
 @app.get("/healthz", tags=["health"])
 async def healthz() -> dict:
     return {"status": "ok", "version": "1.0.0"}
+# Serve static files from frontend folder
+# This must be LAST so it doesn't shadow API routes
+app.mount("/", StaticFiles(directory="/app/frontend", html=True), name="frontend")
