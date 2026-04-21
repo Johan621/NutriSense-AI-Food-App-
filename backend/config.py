@@ -58,4 +58,8 @@ class Settings(BaseSettings):
         return self.environment == "production"
 
 
+    @property
+    def clean_gemini_api_key(self) -> str:
+        return self.gemini_api_key.strip().strip("'\"")
+
 settings = Settings()  # type: ignore[call-arg]

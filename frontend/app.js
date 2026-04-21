@@ -3,8 +3,8 @@
  * Uses plain JS state object — no framework.
  */
 import * as api from './api.js?v=2';
-import * as UI from './ui.js';
-import { renderNutritionWheel, renderWeeklyBars } from './charts.js';
+import * as UI from './ui.js?v=999';
+import { renderNutritionWheel, renderWeeklyBars } from './charts.js?v=999';
 import { queueOfflineMeal, initOfflineListeners, syncOfflineQueue } from './offline.js';
 
 // ══════════════════════════════════════════════════════════════

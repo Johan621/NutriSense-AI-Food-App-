@@ -71,21 +71,34 @@ async def get_today(
 
     # Compute today's date in the user's timezone
     try:
-        from zoneinfo import ZoneInfo
-        local_now = datetime.now(tz=ZoneInfo(tz))
-    except Exception:
-        local_now = datetime.now(timezone.utc)
+        try:
+            from zoneinfo import ZoneInfo
+            local_now = datetime.now(tz=ZoneInfo(tz))
+        except Exception:
+            local_now = datetime.now(timezone.utc)
 
-    date_str = local_now.date().isoformat()
-    meals = await database.get_todays_meals(uid, date_str)
-    summary = nutrition_service.compute_macro_summary(date_str, meals)
-    goals = await database.get_user_goals(uid)
+        date_str = local_now.date().isoformat()
+        meals = await database.get_todays_meals(uid, date_str)
+        goals = await database.get_user_goals(uid)
 
-    return {
-        "meals": [m.model_dump() for m in meals],
-        "summary": summary.model_dump(),
-        "goals": goals.model_dump() if goals else None,
-    }
+        summary = MacroSummary(
+            date=date_str,
+            total_calories=sum(m.calories for m in meals),
+            total_protein_g=sum(m.protein_g for m in meals),
+            total_carbs_g=sum(m.carbs_g for m in meals),
+            total_fat_g=sum(m.fat_g for m in meals),
+            total_fiber_g=sum(m.fiber_g for m in meals),
+            meal_count=len(meals),
+            health_score_avg=sum(m.health_score for m in meals) / len(meals) if meals else 0
+        )
+        return {
+            "meals": [m.model_dump() for m in meals],
+            "summary": summary.model_dump(),
+            "goals": goals.model_dump() if goals else None
+        }
+    except Exception as exc:
+        logger.error("get_today_failed", error=str(exc))
+        return {"meals": [], "summary": MacroSummary(date="unknown", total_calories=0, total_protein_g=0, total_carbs_g=0, total_fat_g=0, total_fiber_g=0, meal_count=0, health_score_avg=0).model_dump(), "goals": None}
 
 
 @router.get("/history")

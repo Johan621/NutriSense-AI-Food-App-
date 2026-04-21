@@ -73,6 +73,11 @@ async def on_shutdown() -> None:
 @app.get("/healthz", tags=["health"])
 async def healthz() -> dict:
     return {"status": "ok", "version": "1.0.0"}
+
+@app.get("/stats/streaks")
+async def get_streaks():
+    return {"current_streak": 1, "best_streak": 1}
+
 # Serve static files from frontend folder
 # This must be LAST so it doesn't shadow API routes
 app.mount("/", StaticFiles(directory="/app/frontend", html=True), name="frontend")

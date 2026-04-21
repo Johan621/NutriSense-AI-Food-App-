@@ -33,25 +33,35 @@ async def get_suggestions(
     """
     uid: str = current_user["sub"]
 
-    # Compute current hour in user's timezone
     try:
-        from zoneinfo import ZoneInfo
-        local_now = datetime.now(tz=ZoneInfo(body.timezone))
-    except Exception:
-        local_now = datetime.now(timezone.utc)
+        # 1. Safe Timezone handling
+        try:
+            from zoneinfo import ZoneInfo
+            local_now = datetime.now(tz=ZoneInfo(body.timezone))
+        except Exception:
+            local_now = datetime.now(timezone.utc)
+        
+        hour = local_now.hour
+        date_str = local_now.date().isoformat()
 
-    hour = local_now.hour
-    date_str = local_now.date().isoformat()
+        # 2. Resilient Database fetch
+        try:
+            meals_today = await database.get_todays_meals(uid, date_str)
+            goals = await database.get_user_goals(uid) or UserGoal()
+        except Exception as db_exc:
+            logger.warning("suggest_db_error", error=str(db_exc))
+            meals_today = []
+            goals = UserGoal()
 
-    # Fetch today's meals and user goals
-    meals_today = await database.get_todays_meals(uid, date_str)
-    goals = await database.get_user_goals(uid) or UserGoal()
+        # 3. Resilient AI / Fallback call
+        suggestions = await gemini_service.get_recommendations(meals_today, goals, hour)
+        return suggestions
 
-    suggestions = await gemini_service.get_recommendations(meals_today, goals, hour)
-    logger.info(
-        "suggestions_generated",
-        uid=uid,
-        hour=hour,
-        meal_count=len(meals_today),
-    )
-    return suggestions
+    except Exception as final_exc:
+        logger.error("suggest_critical_failure", error=str(final_exc))
+        # Absolute Emergency Fallback (Hardcoded)
+        return [
+            MealSuggestion(name="Greek Yogurt & Berries", why="High protein and refreshing", calories_est=250, protein_est_g=20, prep_time_mins=5, meal_category="Light", emoji="🥣"),
+            MealSuggestion(name="Grilled Chicken Salad", why="Balanced and filling", calories_est=450, protein_est_g=35, prep_time_mins=15, meal_category="High Protein", emoji="🥗"),
+            MealSuggestion(name="Almonds & Fruit", why="Quick energy boost", calories_est=200, protein_est_g=6, prep_time_mins=2, meal_category="Snack", emoji="🍎")
+        ]

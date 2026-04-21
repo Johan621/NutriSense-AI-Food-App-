@@ -100,10 +100,10 @@ export function renderMacroBars(summary, goals) {
   if (!container) return;
 
   const items = [
-    { label: 'Calories', actual: summary.total_calories, target: goals?.daily_calorie_target || 2000, unit: 'kcal', cls: 'cal' },
-    { label: 'Protein', actual: summary.total_protein_g, target: goals?.protein_target_g || 100, unit: 'g', cls: 'protein' },
-    { label: 'Carbs', actual: summary.total_carbs_g, target: goals?.carbs_target_g || 250, unit: 'g', cls: 'carbs' },
-    { label: 'Fat', actual: summary.total_fat_g, target: goals?.fat_target_g || 65, unit: 'g', cls: 'fat' },
+    { label: 'Calories', actual: summary?.total_calories || 0, target: goals?.daily_calorie_target || 2000, unit: 'kcal', cls: 'cal' },
+    { label: 'Protein', actual: summary?.total_protein_g || 0, target: goals?.protein_target_g || 100, unit: 'g', cls: 'protein' },
+    { label: 'Carbs', actual: summary?.total_carbs_g || 0, target: goals?.carbs_target_g || 250, unit: 'g', cls: 'carbs' },
+    { label: 'Fat', actual: summary?.total_fat_g || 0, target: goals?.fat_target_g || 65, unit: 'g', cls: 'fat' },
   ];
 
   container.innerHTML = items.map(({ label, actual, target, unit, cls }) => {

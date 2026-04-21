@@ -101,21 +101,28 @@ async def dev_login() -> AuthResponse:
     email = "dev@example.com"
     display_name = "Dev Tester"
     
-    await database.upsert_user(
-        uid,
-        {
-            "uid": uid,
-            "email": email,
-            "display_name": display_name,
-            "photo_url": None,
-        },
-    )
-    
-    token = create_jwt(uid, email, display_name)
-    return AuthResponse(
-        token=token,
-        user_id=uid,
-        email=email,
-        display_name=display_name,
-        photo_url=None,
-    )
+    try:
+        await database.upsert_user(
+            uid,
+            {
+                "uid": uid,
+                "email": email,
+                "display_name": display_name,
+                "photo_url": None,
+            },
+        )
+        
+        token = create_jwt(uid, email, display_name)
+        return AuthResponse(
+            token=token,
+            user_id=uid,
+            email=email,
+            display_name=display_name,
+            photo_url=None,
+        )
+    except Exception as exc:
+        logger.error("dev_login_failed", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Dev login failed: {str(exc)}"
+        )

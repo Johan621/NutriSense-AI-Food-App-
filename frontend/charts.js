@@ -31,9 +31,13 @@ export function renderNutritionWheel(summary, goals) {
   const protTarget = g.protein_target_g || 100;
   const carbTarget = g.carbs_target_g || 250;
 
-  const calPct = Math.min(100, Math.round((summary.total_calories / calTarget) * 100));
-  const protPct = Math.min(100, Math.round((summary.total_protein_g / protTarget) * 100));
-  const carbPct = Math.min(100, Math.round((summary.total_carbs_g / carbTarget) * 100));
+  const calActual = summary?.total_calories || 0;
+  const protActual = summary?.total_protein_g || 0;
+  const carbActual = summary?.total_carbs_g || 0;
+
+  const calPct = Math.min(100, Math.round((calActual / calTarget) * 100));
+  const protPct = Math.min(100, Math.round((protActual / protTarget) * 100));
+  const carbPct = Math.min(100, Math.round((carbActual / carbTarget) * 100));
 
   const colorFor = (pct) => pct > 100 ? COLORS.red : pct >= 80 ? COLORS.amber : COLORS.green;
 
@@ -61,7 +65,7 @@ export function renderNutritionWheel(summary, goals) {
       ctx.fillStyle = '#f0f4ff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`${summary.total_calories}`, left + width / 2, top + height / 2 - 10);
+      ctx.fillText(`${summary?.total_calories || 0}`, left + width / 2, top + height / 2 - 10);
       ctx.font = '0.72rem Inter, sans-serif';
       ctx.fillStyle = COLORS.text;
       ctx.fillText(`/ ${calTarget} kcal`, left + width / 2, top + height / 2 + 14);

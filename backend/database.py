@@ -93,15 +93,19 @@ async def get_todays_meals(uid: str, date_str: str) -> list[MealEntry]:
     query = (
         meal_logs_col()
         .where(filter=FieldFilter("user_id", "==", uid))
-        .where(filter=FieldFilter("logged_at", ">=", start))
-        .where(filter=FieldFilter("logged_at", "<=", end))
-        .order_by("logged_at", direction=firestore.Query.DESCENDING)
     )
     docs = query.stream()
     meals: list[MealEntry] = []
     async for doc in docs:
         data = doc.to_dict()
-        meals.append(MealEntry(id=doc.id, **data))
+        logged_at = data.get("logged_at")
+        
+        # Filter by date in Python
+        if logged_at and start <= logged_at <= end:
+            meals.append(MealEntry(id=doc.id, **data))
+    
+    # Sort in Python to avoid Firestore composite index requirement
+    meals.sort(key=lambda x: x.logged_at, reverse=True)
     return meals
 
 
@@ -113,14 +117,19 @@ async def get_meal_history(uid: str, days: int = 7) -> list[MealEntry]:
     query = (
         meal_logs_col()
         .where(filter=FieldFilter("user_id", "==", uid))
-        .where(filter=FieldFilter("logged_at", ">=", cutoff))
-        .order_by("logged_at", direction=firestore.Query.DESCENDING)
     )
     docs = query.stream()
     meals: list[MealEntry] = []
     async for doc in docs:
         data = doc.to_dict()
-        meals.append(MealEntry(id=doc.id, **data))
+        logged_at = data.get("logged_at")
+        
+        # Filter by history range in Python
+        if logged_at and logged_at >= cutoff:
+            meals.append(MealEntry(id=doc.id, **data))
+    
+    # Sort in Python to avoid index requirement
+    meals.sort(key=lambda x: x.logged_at, reverse=True)
     return meals
 
 

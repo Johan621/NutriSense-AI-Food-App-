@@ -1,4 +1,4 @@
-// sw.js — Emergency Cache Clearer
+// sw.js — Emergency Cache Clearer [v999]
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
