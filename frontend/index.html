@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="NutriSense — AI-powered meal logging and personalized nutrition coaching powered by Google Gemini." />
+  <title>NutriSense — Smart Food Intelligence</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+  <meta name="theme-color" content="#6ee7b7" />
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <!-- idb-keyval CDN for IndexedDB -->
+  <script type="module" src="offline.js"></script>
+  <!-- Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+
+<!-- ── Toast Container ── -->
+<div id="toast-container" role="status" aria-live="polite"></div>
+
+<!-- ── Offline Banner ── -->
+<div id="offline-banner" role="alert">⚡ You're offline — meals will sync when reconnected</div>
+
+<!-- ══════════════════════════════════════════
+     SPLASH
+══════════════════════════════════════════ -->
+<section id="splash" aria-label="Welcome screen">
+  <div class="splash-logo">🥗</div>
+  <h1 class="splash-title">NutriSense</h1>
+  <p class="splash-tagline">Your AI nutrition coach — log meals in seconds, get smart recommendations based on what you've eaten today.</p>
+
+  <div class="features-grid" aria-label="Key features">
+    <div class="feature-chip"><span>⚡</span>Instant AI analysis</div>
+    <div class="feature-chip"><span>🎯</span>Goal tracking</div>
+    <div class="feature-chip"><span>💡</span>Smart suggestions</div>
+    <div class="feature-chip"><span>📊</span>Weekly insights</div>
+    <div class="feature-chip"><span>🔥</span>Streak system</div>
+    <div class="feature-chip"><span>📶</span>Works offline</div>
+  </div>
+
+  <!-- Google One Tap / Sign-In button -->
+  <div class="gsi-button-wrapper">
+    <div id="g_id_onload"
+         data-client_id=""
+         data-callback="handleGoogleCredential"
+         data-auto_prompt="false">
+    </div>
+    <div class="g_id_signin"
+         id="google-signin-btn"
+         data-type="standard"
+         data-shape="pill"
+         data-theme="filled_black"
+         data-text="signin_with"
+         data-size="large"
+         data-logo_alignment="left">
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     ONBOARDING
+══════════════════════════════════════════ -->
+<section id="onboarding" aria-label="Setup your nutrition goals">
+  <div class="onboarding-card">
+    <div class="step-indicator" id="step-dots">
+      <div class="step-dot done" id="dot-1"></div>
+      <div class="step-dot" id="dot-2"></div>
+    </div>
+
+    <!-- Step 1: Goal -->
+    <div id="step-goal">
+      <h2>What's your main goal? 🎯</h2>
+      <p style="color:var(--text-secondary);font-size:0.88rem;margin-top:0.4rem;">We'll personalize your daily targets.</p>
+      <div class="option-grid" role="group" aria-label="Select your goal">
+        <button class="option-btn" id="goal-lose" data-value="lose_weight" onclick="selectGoal(this)" aria-pressed="false">
+          <span class="opt-icon">⚖️</span>Lose Weight
+        </button>
+        <button class="option-btn" id="goal-muscle" data-value="build_muscle" onclick="selectGoal(this)" aria-pressed="false">
+          <span class="opt-icon">💪</span>Build Muscle
+        </button>
+        <button class="option-btn" id="goal-maintain" data-value="maintain" onclick="selectGoal(this)" aria-pressed="false">
+          <span class="opt-icon">⚡</span>Maintain
+        </button>
+        <button class="option-btn" id="goal-healthier" data-value="eat_healthier" onclick="selectGoal(this)" aria-pressed="false">
+          <span class="opt-icon">🥦</span>Eat Healthier
+        </button>
+      </div>
+      <button class="btn btn-primary" id="btn-next-step" onclick="goToStep2()" disabled>Continue →</button>
+    </div>
+
+    <!-- Step 2: Dietary restriction -->
+    <div id="step-diet" style="display:none">
+      <h2>Any dietary restrictions? 🌿</h2>
+      <p style="color:var(--text-secondary);font-size:0.88rem;margin-top:0.4rem;">Helps us tailor AI recommendations.</p>
+      <div class="option-grid" role="group" aria-label="Select dietary restriction">
+        <button class="option-btn" data-value="none" onclick="selectDiet(this)" aria-pressed="false">
+          <span class="opt-icon">🍽️</span>No restrictions
+        </button>
+        <button class="option-btn" data-value="vegetarian" onclick="selectDiet(this)" aria-pressed="false">
+          <span class="opt-icon">🥚</span>Vegetarian
+        </button>
+        <button class="option-btn" data-value="vegan" onclick="selectDiet(this)" aria-pressed="false">
+          <span class="opt-icon">🌱</span>Vegan
+        </button>
+        <button class="option-btn" data-value="gluten_free" onclick="selectDiet(this)" aria-pressed="false">
+          <span class="opt-icon">🌾</span>Gluten Free
+        </button>
+      </div>
+      <button class="btn btn-primary" id="btn-finish-onboard" onclick="finishOnboarding()" disabled>Get Started 🚀</button>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════
+     MAIN APP
+══════════════════════════════════════════ -->
+<div id="app" role="main">
+
+  <!-- ── Offline Banner ── -->
+  <div id="offline-banner" role="alert">⚡ You're offline — meals will sync when reconnected</div>
+
+  <!-- ── Header ── -->
+  <header id="header" role="banner">
+    <div class="container header-inner">
+      <div class="header-brand">
+        <span class="brand-icon">🥗</span>
+        <span>NutriSense</span>
+      </div>
+      <div id="streak-badge" class="streak-badge" aria-label="Current logging streak" style="display:none">
+        🔥 <span id="streak-count">0</span> day streak
+      </div>
+      <div class="header-right">
+        <div id="user-avatar-wrap"></div>
+        <button class="btn btn-ghost btn-sm" id="btn-signout" onclick="signOut()" aria-label="Sign out">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Nav ── -->
+  <div class="container">
+    <nav class="nav-tabs" role="tablist" aria-label="App sections">
+      <button class="nav-tab active" id="tab-log" role="tab" aria-selected="true" onclick="switchTab('log')">📝 Log</button>
+      <button class="nav-tab" id="tab-dashboard" role="tab" aria-selected="false" onclick="switchTab('dashboard')">📊 Today</button>
+      <button class="nav-tab" id="tab-suggest" role="tab" aria-selected="false" onclick="switchTab('suggest')">💡 Suggest</button>
+      <button class="nav-tab" id="tab-history" role="tab" aria-selected="false" onclick="switchTab('history')">📅 History</button>
+      <button class="nav-tab" id="tab-goals" role="tab" aria-selected="false" onclick="switchTab('goals')">🎯 Goals</button>
+    </nav>
+
+    <!-- ── Log Panel ── -->
+    <div class="panel active" id="panel-log" role="tabpanel" aria-labelledby="tab-log">
+      <div class="log-form">
+        <h2>Log a meal</h2>
+        <div class="form-row">
+          <div class="input-wrap" style="flex:2">
+            <input type="text" id="meal-input" placeholder="e.g. 2 eggs with whole wheat toast and avocado" aria-label="Describe your meal" maxlength="500" />
+          </div>
+          <select id="meal-type-select" aria-label="Meal type">
+            <option value="breakfast">🌅 Breakfast</option>
+            <option value="lunch" selected>☀️ Lunch</option>
+            <option value="dinner">🌙 Dinner</option>
+            <option value="snack">🍎 Snack</option>
+          </select>
+          <button class="btn btn-primary" id="btn-log-meal" onclick="handleLogMeal()" aria-label="Log this meal">
+            <span id="log-btn-text">Analyze & Log</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="section-title">
+        <h3>Today's meals</h3>
+        <span id="meal-count-badge" style="font-size:0.8rem;color:var(--text-secondary)"></span>
+      </div>
+      <div id="meal-list" aria-label="Today's logged meals">
+        <!-- Meal cards rendered here -->
+      </div>
+    </div>
+
+    <!-- ── Dashboard Panel ── -->
+    <div class="panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+      <div class="card">
+        <h3 style="margin-bottom:1rem">📊 Macro Progress</h3>
+        <div class="macro-bars" id="macro-bars">
+          <!-- Progress bars -->
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:0.5rem">🍩 Nutrition Breakdown</h3>
+        <div class="chart-container">
+          <canvas id="nutrition-wheel" aria-label="Nutrition wheel chart"></canvas>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-box">
+          <div class="stat-value" id="stat-meals">—</div>
+          <div class="stat-label">Meals today</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="stat-health">—</div>
+          <div class="stat-label">Avg health score</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="stat-streak">—</div>
+          <div class="stat-label">Current streak</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="stat-adherence">—</div>
+          <div class="stat-label">Goal adherence</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Suggest Panel ── -->
+    <div class="panel" id="panel-suggest" role="tabpanel" aria-labelledby="tab-suggest">
+      <div class="section-title">
+        <div>
+          <h2>💡 AI Recommendations</h2>
+          <p style="color:var(--text-secondary);font-size:0.83rem;margin-top:0.2rem">Based on what you've eaten today</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-refresh-suggest" onclick="fetchSuggestions()" aria-label="Refresh suggestions">↻ Refresh</button>
+      </div>
+      <div id="suggest-cards" class="suggest-cards">
+        <!-- Suggestion cards rendered here -->
+      </div>
+    </div>
+
+    <!-- ── History Panel ── -->
+    <div class="panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history">
+      <div class="card">
+        <h3 style="margin-bottom:0.5rem">📅 7-Day Overview</h3>
+        <div class="chart-container">
+          <canvas id="weekly-bars" aria-label="Weekly nutrition bar chart"></canvas>
+        </div>
+      </div>
+      <div id="weekly-stats-grid" class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-value" id="ws-avg-cal">—</div>
+          <div class="stat-label">Avg daily kcal</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="ws-best-day">—</div>
+          <div class="stat-label">Best day</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="ws-adherence">—</div>
+          <div class="stat-label">Goal adherence</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="ws-protein-hit">—</div>
+          <div class="stat-label">Protein hit rate</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Goals Panel ── -->
+    <div class="panel" id="panel-goals" role="tabpanel" aria-labelledby="tab-goals">
+      <div class="card">
+        <h3 style="margin-bottom:1rem">🎯 Nutrition Goals</h3>
+        <div class="form-group" style="margin-bottom:0.75rem">
+          <label class="form-label" for="goals-goal-type">Primary goal</label>
+          <select id="goals-goal-type" aria-label="Goal type">
+            <option value="lose_weight">⚖️ Lose Weight</option>
+            <option value="build_muscle">💪 Build Muscle</option>
+            <option value="maintain">⚡ Maintain</option>
+            <option value="eat_healthier">🥦 Eat Healthier</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:1rem">
+          <label class="form-label" for="goals-diet">Dietary restriction</label>
+          <select id="goals-diet" aria-label="Dietary restriction">
+            <option value="none">🍽️ No restrictions</option>
+            <option value="vegetarian">🥚 Vegetarian</option>
+            <option value="vegan">🌱 Vegan</option>
+            <option value="gluten_free">🌾 Gluten Free</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="goals-grid">
+          <div class="form-group">
+            <label class="form-label" for="goals-calories">Daily calories (kcal)</label>
+            <input class="number-input" type="number" id="goals-calories" min="800" max="6000" aria-label="Daily calorie target" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="goals-protein">Protein (g)</label>
+            <input class="number-input" type="number" id="goals-protein" min="20" max="400" aria-label="Daily protein target" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="goals-carbs">Carbs (g)</label>
+            <input class="number-input" type="number" id="goals-carbs" min="50" max="700" aria-label="Daily carbs target" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="goals-fat">Fat (g)</label>
+            <input class="number-input" type="number" id="goals-fat" min="20" max="300" aria-label="Daily fat target" />
+          </div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:1.25rem;width:100%" id="btn-save-goals" onclick="saveGoals()" aria-label="Save goals">Save Goals</button>
+      </div>
+    </div>
+
+  </div><!-- /container -->
+</div><!-- /app -->
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+"""
+routers/meals_router.py — Meal logging, retrieval, and deletion endpoints.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import structlog
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+import database
+from auth import get_current_user
+from models.meal import MacroSummary, MealEntry, MealLogRequest
+from models.user import UserGoal
+from services import gemini_service, nutrition_service
+
+router = APIRouter(prefix="/meals", tags=["meals"])
+logger = structlog.get_logger(__name__)
+
+
+class TodayResponse(dict):
+    pass  # typed as dict, validated below
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=MealEntry)
+async def log_meal(
+    body: MealLogRequest,
+    current_user: dict = Depends(get_current_user),
+) -> MealEntry:
+    """Analyze a meal via Gemini (with cache) and persist it."""
+    uid: str = current_user["sub"]
+
+    # Get user's dietary restriction
+    goals = await database.get_user_goals(uid)
+    restriction = goals.dietary_restriction if goals else "none"
+
+    # Gemini analysis (cache-first)
+    analysis, source = await gemini_service.analyze_meal(body.raw_input, restriction)
+
+    # Build full MealEntry
+    entry = MealEntry(
+        user_id=uid,
+        logged_at=datetime.now(timezone.utc),
+        meal_type=body.meal_type,
+        raw_input=body.raw_input,
+        food_name=analysis.food_name,
+        calories=analysis.calories,
+        protein_g=analysis.protein_g,
+        carbs_g=analysis.carbs_g,
+        fat_g=analysis.fat_g,
+        fiber_g=analysis.fiber_g,
+        health_score=analysis.health_score,
+        tip=analysis.tip,
+        source=source,  # type: ignore[arg-type]
+    )
+
+    doc_id = await database.log_meal(entry)
+    entry.id = doc_id
+
+    logger.info("meal_logged", uid=uid, food=analysis.food_name, source=source)
+    return entry
+
+
+@router.get("/today")
+async def get_today(
+    tz: str = Query(default="UTC", description="IANA timezone string e.g. Asia/Kolkata"),
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    """Return today's meals + MacroSummary + UserGoal for the current user."""
+    uid: str = current_user["sub"]
+
+    # Compute today's date in the user's timezone
+    try:
+        from zoneinfo import ZoneInfo
+        local_now = datetime.now(tz=ZoneInfo(tz))
+    except Exception:
+        local_now = datetime.now(timezone.utc)
+
+    date_str = local_now.date().isoformat()
+    meals = await database.get_todays_meals(uid, date_str)
+    summary = nutrition_service.compute_macro_summary(date_str, meals)
+    goals = await database.get_user_goals(uid)
+
+    return {
+        "meals": [m.model_dump() for m in meals],
+        "summary": summary.model_dump(),
+        "goals": goals.model_dump() if goals else None,
+    }
+
+
+@router.get("/history")
+async def get_history(
+    days: int = Query(default=7, ge=1, le=30),
+    current_user: dict = Depends(get_current_user),
+) -> list[dict]:
+    """Return MacroSummary per day for the last N days."""
+    uid: str = current_user["sub"]
+    meals = await database.get_meal_history(uid, days)
+    grouped = nutrition_service.group_meals_by_date(meals)
+
+    summaries = [
+        nutrition_service.compute_macro_summary(date_str, day_meals).model_dump()
+        for date_str, day_meals in sorted(grouped.items(), reverse=True)
+    ]
+    return summaries
+
+
+@router.delete("/{meal_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_meal(
+    meal_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> None:
+    """Delete a meal. Verifies ownership before deleting."""
+    uid: str = current_user["sub"]
+    meal = await database.get_meal_by_id(meal_id)
+
+    if meal is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meal not found")
+    if meal.user_id != uid:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not own this meal",
+        )
+
+    await database.delete_meal(meal_id)
+    logger.info("meal_deleted", uid=uid, meal_id=meal_id)
