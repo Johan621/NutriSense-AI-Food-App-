@@ -2,7 +2,7 @@
  * app.js — NutriSense application router, state manager, and auth flow.
  * Uses plain JS state object — no framework.
  */
-import * as api from './api.js';
+import * as api from './api.js?v=2';
 import * as UI from './ui.js';
 import { renderNutritionWheel, renderWeeklyBars } from './charts.js';
 import { queueOfflineMeal, initOfflineListeners, syncOfflineQueue } from './offline.js';
@@ -32,12 +32,13 @@ window.selectGoal = selectGoal;
 window.selectDiet = selectDiet;
 window.goToStep2 = goToStep2;
 window.finishOnboarding = finishOnboarding;
+window.devSkipLogin = devSkipLogin;
 
 // ══════════════════════════════════════════════════════════════
 // INIT
 // ══════════════════════════════════════════════════════════════
 async function initApp() {
-  registerServiceWorker();
+  console.log("🚀 NutriSense initializing...");
 
   // Listen for auth expiry
   window.addEventListener('ns:auth-expired', () => {
@@ -65,6 +66,12 @@ async function initApp() {
   // Restore session
   const token = sessionStorage.getItem('ns_token');
   if (token) {
+    if (token === 'dev_none_123') {
+      state.token = token;
+      state.user = { user_id: 'dev_user_123', email: 'dev@example.com', display_name: 'Dev Tester' };
+      await enterApp();
+      return;
+    }
     try {
       const payload = parseJwt(token);
       if (payload && payload.exp * 1000 > Date.now()) {
@@ -77,10 +84,16 @@ async function initApp() {
     sessionStorage.removeItem('ns_token');
   }
 
-  // Set Google client_id from meta or env
-  const gOnload = document.getElementById('g_id_onload');
-  if (gOnload) {
-    gOnload.setAttribute('data-client_id', window.GOOGLE_CLIENT_ID || '');
+  // Initialize Google Sign-In
+  if (window.google) {
+    google.accounts.id.initialize({
+      client_id: "147806516405-ldkjauj33joc8m72kn7jc3ofv6h4s4ve.apps.googleusercontent.com",
+      callback: handleGoogleCredential
+    });
+    google.accounts.id.renderButton(
+      document.getElementById("google-signin-btn"),
+      { theme: "filled_black", size: "large", shape: "pill" }
+    );
   }
 
   UI.showSection('splash');
@@ -486,9 +499,24 @@ function parseJwt(token) {
   }
 }
 
-function registerServiceWorker() {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+async function devSkipLogin() {
+  UI.showToast('Connecting to dev server...', 'info');
+  
+  try {
+    const data = await api.devLogin();
+    sessionStorage.setItem('ns_token', data.token);
+    state.token = data.token;
+    state.user = {
+      user_id: data.user_id,
+      email: data.email,
+      display_name: data.display_name,
+      photo_url: data.photo_url,
+    };
+
+    UI.showToast('🚀 Dev Mode Active - Full AI Features Enabled!', 'success');
+    await enterApp();
+  } catch (err) {
+    UI.showToast('Could not connect to dev server: ' + err.message, 'error');
   }
 }
 

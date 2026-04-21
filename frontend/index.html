@@ -11,9 +11,12 @@
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
   <!-- idb-keyval CDN for IndexedDB -->
-  <script type="module" src="offline.js"></script>
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <meta name="google-signin-client_id" content="147806516405-ldkjauj33joc8m72kn7jc3ofv6h4s4ve.apps.googleusercontent.com">
+  <script>
+    window.GOOGLE_CLIENT_ID = "147806516405-ldkjauj33joc8m72kn7jc3ofv6h4s4ve.apps.googleusercontent.com";
+  </script>
 </head>
 <body>
 
@@ -42,21 +45,11 @@
 
   <!-- Google One Tap / Sign-In button -->
   <div class="gsi-button-wrapper">
-    <div id="g_id_onload"
-         data-client_id=""
-         data-callback="handleGoogleCredential"
-         data-auto_prompt="false">
-    </div>
-    <div class="g_id_signin"
-         id="google-signin-btn"
-         data-type="standard"
-         data-shape="pill"
-         data-theme="filled_black"
-         data-text="signin_with"
-         data-size="large"
-         data-logo_alignment="left">
-    </div>
+    <div id="google-signin-btn"></div>
+    <button class="btn btn-ghost" style="margin-top: 1rem; opacity: 0.7;" onclick="devSkipLogin()">Dev: Skip Login →</button>
   </div>
+
+
 </section>
 
 <!-- ══════════════════════════════════════════
@@ -303,6 +296,6 @@
   </div><!-- /container -->
 </div><!-- /app -->
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>
